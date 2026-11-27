@@ -3,57 +3,55 @@ using UnityEngine.UI;
 
 public class GameManager : MonoBehaviour
 {
-    public GameObject target;
+    public GameObject[] targets;   // mehrere Zieltypen (Prefabs)
     public GameObject parentOfTargets;
     public GameObject winSprite;
     public Text scoreText;
-    
+
     private int score = 0;
     private bool win = false;
 
     private void Start()
     {
-        InvokeRepeating("Spawn",1f,1f);
+        InvokeRepeating("Spawn", 1f, 1f);
     }
 
     private void Update()
     {
-        //if the player hits 10 times, the player has won and the Spawn method will not called further. 
-        if(win)
+        // wenn gewonnen, keine neuen Ziele mehr spawnen
+        if (win)
         {
             CancelInvoke("Spawn");
         }
 
-        //every shoot (clicking left mouse button) produce a shooting sound.
+        // bei jedem Klick Schuss-Sound abspielen
         if (Input.GetMouseButtonDown(0))
         {
             gameObject.GetComponent<AudioSource>().Play();
         }
     }
 
-    //Spawn a target at a random position within a specified x and y range.
-    //Instantiate (make a concrete GameObject, i.e., a clone from the given prefeb target) the target as a child
-    //of the GameObject ParentTargets. In this case transform.localPosition instead of transform.position is important!!
     private void Spawn()
     {
         float randomX = Random.Range(-365f, 365f);
-        float randomY = Random.Range(-202f,202f);
+        float randomY = Random.Range(-202f, 202f);
 
         Vector2 random2DPosition = new Vector2(randomX, randomY);
 
-        GameObject newTarget = Instantiate(target, parentOfTargets.transform);
+        // zufaelligen Zieltyp auswaehlen
+        GameObject prefab = targets[Random.Range(0, targets.Length)];
+
+        GameObject newTarget = Instantiate(prefab, parentOfTargets.transform);
         newTarget.transform.localPosition = random2DPosition;
     }
 
-    //is called in the class Target
-    public void IncrementScore()
+    // wird von Target aufgerufen, points kann auch negativ sein
+    public void AddScore(int points)
     {
-        score++;
-        print(score);
-
+        score += points;
         scoreText.text = score.ToString();
 
-        if (score >= 10)
+        if (score >= 100)
         {
             win = true;
             winSprite.SetActive(true);
