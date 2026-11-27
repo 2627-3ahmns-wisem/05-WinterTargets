@@ -114,3 +114,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   gameManager: {fileID: 0}
   points: -10
+  speed: 150
+  lifetime: 3
