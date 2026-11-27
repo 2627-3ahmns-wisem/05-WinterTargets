@@ -38,8 +38,23 @@ public class GameManager : MonoBehaviour
 
         Vector2 random2DPosition = new Vector2(randomX, randomY);
 
-        // zufaelligen Zieltyp auswaehlen
-        GameObject prefab = targets[Random.Range(0, targets.Length)];
+        // Zieltyp nach Wahrscheinlichkeit auswaehlen (60 % / 30 % / 10 % = 100 %)
+        // Reihenfolge im Inspector: targets[0] = Snowman, targets[1] = Pinguin, targets[2] = IceCube
+        int chance = Random.Range(0, 100);   // Zufallszahl von 0 bis 99
+        GameObject prefab;
+
+        if (chance < 60)            // 0-59  -> 60 %
+        {
+            prefab = targets[0];    // Snowman (normal)
+        }
+        else if (chance < 90)       // 60-89 -> 30 %
+        {
+            prefab = targets[2];    // IceCube
+        }
+        else                        // 90-99 -> 10 %
+        {
+            prefab = targets[1];    // Pinguin (selten)
+        }
 
         GameObject newTarget = Instantiate(prefab, parentOfTargets.transform);
         newTarget.transform.localPosition = random2DPosition;
