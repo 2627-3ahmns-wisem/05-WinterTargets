@@ -46,4 +46,15 @@ Geplante Änderungen:
 - Ziele bewegen sich während ihrer Lebensdauer
 - Countdown und neue Spielende-Regeln
 - Winterliches Design mit Sound und Trefferanimation
-- Spiel testen, Fehler beheben und dokumentieren 
+- Spiel testen, Fehler beheben und dokumentieren
+
+Asset-Quellen und Lizenzen:
+
+- Grafiken
+1. Hintergrund (Winterlandschaft)- KI-generiertes Bild, gefunden auf Pinterest: **https://at.pinterest.com/pin/431149364343376776/**; hochskaliert mit upscale.media
+2. Schneemann, Pinguin, Eisblock- selbst erstellt (mit KI-Unterstützung per Code gezeichnet
+
+- Sounds
+1. Treffer Schneemann (Schritt im Schnee)- Pixabay
+2. Treffer Pinguin (Bonus)- Pixabay (gekürzt) 
+3. Treffer Eisblock (Glas zerbricht)- Pixabay

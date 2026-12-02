@@ -3,31 +3,99 @@ using UnityEngine.UI;
 
 public class GameManager : MonoBehaviour
 {
-    public GameObject[] targets;   // mehrere Zieltypen (Prefabs)
+    public GameObject[] targets;        // mehrere Zieltypen (Prefabs)
     public GameObject parentOfTargets;
-    public GameObject winSprite;
+    public GameObject winSprite;        // "Gewonnen"-Bild
     public Text scoreText;
+    public Text timeText;               // Anzeige Countdown
+    public Text resultText;             // Ergebnis am Rundenende
+    public GameObject restartButton;    // Neustart-Button
+
+    public float roundTime = 60f;       // Dauer einer Runde in Sekunden
+    public int scoreToWin = 350;        // ab so vielen Punkten ist die Runde gewonnen
 
     private int score = 0;
-    private bool win = false;
+    private float timeLeft;             // verbleibende Zeit
+    private bool gameRunning = false;   // Spielzustand: laeuft die Runde gerade?
 
     private void Start()
     {
-        InvokeRepeating("Spawn", 1f, 1f);
+        StartRound();
     }
 
     private void Update()
     {
-        // wenn gewonnen, keine neuen Ziele mehr spawnen
-        if (win)
+        if (!gameRunning)
         {
-            CancelInvoke("Spawn");
+            return;
         }
 
-        // bei jedem Klick Schuss-Sound abspielen
-        if (Input.GetMouseButtonDown(0))
+        // Countdown runterzaehlen (unabhaengig von der Bildrate)
+        timeLeft -= Time.deltaTime;
+
+        if (timeLeft <= 0f)
         {
-            gameObject.GetComponent<AudioSource>().Play();
+            timeLeft = 0f;
+            EndRound();
+        }
+
+        // aufrunden, damit erst bei wirklich 0 Sekunden "0" angezeigt wird
+        timeText.text = Mathf.CeilToInt(timeLeft).ToString();
+    }
+
+    // neue Runde starten: Zeit und Punkte zuruecksetzen
+    public void StartRound()
+    {
+        RemoveAllTargets();
+
+        score = 0;
+        scoreText.text = score.ToString();
+
+        timeLeft = roundTime;
+        timeText.text = Mathf.CeilToInt(timeLeft).ToString();
+
+        winSprite.SetActive(false);
+        resultText.gameObject.SetActive(false);
+        restartButton.SetActive(false);
+
+        gameRunning = true;
+        InvokeRepeating("Spawn", 1f, 1f);
+    }
+
+    // wird vom Neustart-Button aufgerufen
+    public void RestartRound()
+    {
+        StartRound();
+    }
+
+    // Runde beenden: kein Spawn mehr, Ergebnis anzeigen
+    private void EndRound()
+    {
+        gameRunning = false;
+        CancelInvoke("Spawn");
+        RemoveAllTargets();
+
+        // alte Siegbedingung: wird jetzt erst am Rundenende geprueft
+        if (score >= scoreToWin)
+        {
+            winSprite.SetActive(true);
+            resultText.text = "Zeit abgelaufen! " + score + " Punkte - gewonnen!";
+        }
+        else
+        {
+            resultText.text = "Zeit abgelaufen! " + score + " Punkte (Ziel: " + scoreToWin + ")";
+        }
+
+        resultText.gameObject.SetActive(true);
+        restartButton.SetActive(true);
+    }
+
+    // alle noch vorhandenen Ziele loeschen
+    private void RemoveAllTargets()
+    {
+        foreach (Transform child in parentOfTargets.transform)
+        {
+            Destroy(child.gameObject);
         }
     }
 
@@ -63,13 +131,25 @@ public class GameManager : MonoBehaviour
     // wird von Target aufgerufen, points kann auch negativ sein
     public void AddScore(int points)
     {
+        // nach Rundenende zaehlen keine Treffer mehr
+        if (!gameRunning)
+        {
+            return;
+        }
+
         score += points;
         scoreText.text = score.ToString();
+    }
 
-        if (score >= 100)
+    // wird von Target beim Treffer aufgerufen und spielt den Treffer-Sound
+    public void PlayHitSound(AudioClip clip)
+    {
+        if (!gameRunning || clip == null)
         {
-            win = true;
-            winSprite.SetActive(true);
+            return;
         }
+
+        // PlayOneShot: mehrere Sounds koennen gleichzeitig laufen
+        gameObject.GetComponent<AudioSource>().PlayOneShot(clip);
     }
 }

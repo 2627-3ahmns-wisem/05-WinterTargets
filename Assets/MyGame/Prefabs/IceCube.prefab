@@ -145,3 +145,4 @@ MonoBehaviour:
   points: -10
   speed: 100
   lifetime: 3
+  hitSound: {fileID: 8300000, guid: 055f13311c0f4757958b125ee2774152, type: 3}
