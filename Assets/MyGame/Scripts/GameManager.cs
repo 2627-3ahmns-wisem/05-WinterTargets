@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,13 +11,21 @@ public class GameManager : MonoBehaviour
     public Text timeText;               // Anzeige Countdown
     public Text resultText;             // Ergebnis am Rundenende
     public GameObject restartButton;    // Neustart-Button
+    public Text comboText;              // Combo-Popup, das kurz in der Mitte erscheint
 
     public float roundTime = 60f;       // Dauer einer Runde in Sekunden
     public int scoreToWin = 350;        // ab so vielen Punkten ist die Runde gewonnen
+    public int comboStart = 3;          // ab so vielen Treffern in Folge gibt es Bonus
+    public int comboBonus = 5;          // Bonuspunkte pro Treffer waehrend der Combo
+    public float comboTime = 2f;        // so viele Sekunden hat man Zeit fuer den naechsten Treffer
 
     private int score = 0;
     private float timeLeft;             // verbleibende Zeit
     private bool gameRunning = false;   // Spielzustand: laeuft die Runde gerade?
+    private int combo = 0;              // Treffer in Folge
+    private bool hitThisFrame = false;  // wurde in diesem Frame ein Ziel getroffen?
+    private Coroutine comboPopup;       // laufende Popup-Animation
+    private float comboTimer;           // Restzeit bis die Combo verfaellt
 
     private void Start()
     {
@@ -41,6 +50,113 @@ public class GameManager : MonoBehaviour
 
         // aufrunden, damit erst bei wirklich 0 Sekunden "0" angezeigt wird
         timeText.text = Mathf.CeilToInt(timeLeft).ToString();
+
+        // Combo-Zeitfenster: kein Treffer innerhalb von comboTime Sekunden -> Combo verfaellt
+        if (combo > 0)
+        {
+            comboTimer -= Time.deltaTime;
+
+            if (comboTimer <= 0f)
+            {
+                ResetCombo();
+            }
+        }
+    }
+
+    // Fehlschuss-Erkennung: LateUpdate laeuft NACH OnMouseDown der Ziele.
+    // Wurde geklickt, aber kein Ziel hat sich als getroffen gemeldet -> Fehlschuss.
+    private void LateUpdate()
+    {
+        if (gameRunning && Input.GetMouseButtonDown(0) && !hitThisFrame)
+        {
+            ResetCombo();
+        }
+
+        hitThisFrame = false;
+    }
+
+    // Combo auf 0 setzen (Fehlschuss oder Eisblock getroffen)
+    private void ResetCombo()
+    {
+        combo = 0;
+        HideComboPopup();
+    }
+
+    // Combo-Popup starten (ab dem 3. Treffer in Folge)
+    private void ShowComboPopup(int bonus)
+    {
+        // eine eventuell noch laufende Animation abbrechen und neu starten
+        if (comboPopup != null)
+        {
+            StopCoroutine(comboPopup);
+        }
+
+        comboText.text = "COMBO x" + combo + "!  +" + bonus;
+        comboPopup = StartCoroutine(ComboPopupAnimation());
+    }
+
+    // Combo-Popup sofort ausblenden
+    private void HideComboPopup()
+    {
+        if (comboPopup != null)
+        {
+            StopCoroutine(comboPopup);
+            comboPopup = null;
+        }
+
+        SetComboAlpha(0f);
+    }
+
+    // Animation: Text ploppt gross auf, wird kurz kleiner, bleibt stehen und blendet dann aus
+    private IEnumerator ComboPopupAnimation()
+    {
+        float t = 0f;
+        float duration = 1f;
+
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+
+            float scale;
+            float alpha;
+
+            if (t < 0.15f)                       // aufploppen: 0.5 -> 1.3
+            {
+                scale = Mathf.Lerp(0.5f, 1.3f, t / 0.15f);
+                alpha = 1f;
+            }
+            else if (t < 0.3f)                   // zurueckfedern: 1.3 -> 1.0
+            {
+                scale = Mathf.Lerp(1.3f, 1f, (t - 0.15f) / 0.15f);
+                alpha = 1f;
+            }
+            else if (t < 0.7f)                   // kurz stehen bleiben
+            {
+                scale = 1f;
+                alpha = 1f;
+            }
+            else                                 // ausblenden und leicht nach oben schweben
+            {
+                scale = 1f;
+                alpha = 1f - (t - 0.7f) / 0.3f;
+            }
+
+            comboText.transform.localScale = Vector3.one * scale;
+            SetComboAlpha(alpha);
+
+            yield return null;    // auf den naechsten Frame warten
+        }
+
+        SetComboAlpha(0f);
+        comboPopup = null;
+    }
+
+    // Durchsichtigkeit des Combo-Textes setzen (Outline blendet automatisch mit)
+    private void SetComboAlpha(float alpha)
+    {
+        Color c = comboText.color;
+        c.a = alpha;
+        comboText.color = c;
     }
 
     // neue Runde starten: Zeit und Punkte zuruecksetzen
@@ -50,6 +166,8 @@ public class GameManager : MonoBehaviour
 
         score = 0;
         scoreText.text = score.ToString();
+
+        ResetCombo();
 
         timeLeft = roundTime;
         timeText.text = Mathf.CeilToInt(timeLeft).ToString();
@@ -73,6 +191,7 @@ public class GameManager : MonoBehaviour
     {
         gameRunning = false;
         CancelInvoke("Spawn");
+        HideComboPopup();
         RemoveAllTargets();
 
         // alte Siegbedingung: wird jetzt erst am Rundenende geprueft
@@ -137,8 +256,38 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        score += points;
+        hitThisFrame = true;   // dieser Klick war kein Fehlschuss
+
+        int bonus = 0;
+
+        if (points < 0)
+        {
+            // Variante B: Eisblock (negative Punkte) setzt die Combo zurueck
+            combo = 0;
+        }
+        else
+        {
+            combo++;
+            comboTimer = comboTime;   // Zeitfenster fuer den naechsten Treffer neu starten
+
+            // ab dem 3. Treffer in Folge gibt es Bonuspunkte
+            if (combo >= comboStart)
+            {
+                bonus = comboBonus;
+            }
+        }
+
+        score += points + bonus;
         scoreText.text = score.ToString();
+
+        if (bonus > 0)
+        {
+            ShowComboPopup(bonus);
+        }
+        else if (combo == 0)
+        {
+            HideComboPopup();
+        }
     }
 
     // wird von Target beim Treffer aufgerufen und spielt den Treffer-Sound
