@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class GameManager : MonoBehaviour
@@ -11,6 +13,7 @@ public class GameManager : MonoBehaviour
     public Text timeText;               // Anzeige Countdown
     public Text resultText;             // Ergebnis am Rundenende
     public GameObject restartButton;    // Neustart-Button
+    public GameObject startMenu;        // Startmenue (Musik einstellen, dann Start)
     public Text comboText;              // Combo-Popup, das kurz in der Mitte erscheint
 
     public float roundTime = 60f;       // Dauer einer Runde in Sekunden
@@ -19,6 +22,15 @@ public class GameManager : MonoBehaviour
     public int comboBonus = 5;          // Bonuspunkte pro Treffer waehrend der Combo
     public float comboTime = 2f;        // so viele Sekunden hat man Zeit fuer den naechsten Treffer
 
+    [Header("Dynamischer Schwierigkeitsgrad")]
+    public float startSpawnInterval = 1f;    // am Rundenbeginn: alle 1 s ein neues Ziel
+    public float minSpawnInterval = 0.4f;    // Untergrenze: nie schneller als alle 0.4 s
+    public float maxSpeedMultiplier = 2f;    // Obergrenze: Ziele hoechstens doppelt so schnell
+
+    [Header("Nur zur Anzeige waehrend dem Spielen")]
+    public float currentSpawnInterval;       // aktuelles Spawnintervall
+    public float currentSpeedMultiplier;     // aktueller Geschwindigkeits-Faktor
+
     private int score = 0;
     private float timeLeft;             // verbleibende Zeit
     private bool gameRunning = false;   // Spielzustand: laeuft die Runde gerade?
@@ -26,9 +38,35 @@ public class GameManager : MonoBehaviour
     private bool hitThisFrame = false;  // wurde in diesem Frame ein Ziel getroffen?
     private Coroutine comboPopup;       // laufende Popup-Animation
     private float comboTimer;           // Restzeit bis die Combo verfaellt
+    private float spawnTimer;           // Restzeit bis zum naechsten Spawn
 
     private void Start()
     {
+        ShowStartMenu();
+    }
+
+    // Startmenue anzeigen: die Runde laeuft noch nicht, die Zeit steht
+    private void ShowStartMenu()
+    {
+        gameRunning = false;
+
+        score = 0;
+        scoreText.text = score.ToString();
+        timeLeft = roundTime;
+        timeText.text = Mathf.CeilToInt(timeLeft).ToString();
+
+        winSprite.SetActive(false);
+        resultText.gameObject.SetActive(false);
+        restartButton.SetActive(false);
+        HideComboPopup();
+
+        startMenu.SetActive(true);
+    }
+
+    // wird vom Start-Button im Startmenue aufgerufen
+    public void StartGame()
+    {
+        startMenu.SetActive(false);
         StartRound();
     }
 
@@ -42,14 +80,26 @@ public class GameManager : MonoBehaviour
         // Countdown runterzaehlen (unabhaengig von der Bildrate)
         timeLeft -= Time.deltaTime;
 
+        // aufrunden, damit erst bei wirklich 0 Sekunden "0" angezeigt wird
+        timeText.text = Mathf.CeilToInt(Mathf.Max(timeLeft, 0f)).ToString();
+
         if (timeLeft <= 0f)
         {
             timeLeft = 0f;
             EndRound();
+            return;   // Runde vorbei -> nichts mehr spawnen
         }
 
-        // aufrunden, damit erst bei wirklich 0 Sekunden "0" angezeigt wird
-        timeText.text = Mathf.CeilToInt(timeLeft).ToString();
+        UpdateDifficulty();
+
+        // Spawnen per Timer (statt InvokeRepeating), damit sich das Intervall aendern kann
+        spawnTimer -= Time.deltaTime;
+
+        if (spawnTimer <= 0f)
+        {
+            Spawn();
+            spawnTimer = currentSpawnInterval;
+        }
 
         // Combo-Zeitfenster: kein Treffer innerhalb von comboTime Sekunden -> Combo verfaellt
         if (combo > 0)
@@ -67,12 +117,54 @@ public class GameManager : MonoBehaviour
     // Wurde geklickt, aber kein Ziel hat sich als getroffen gemeldet -> Fehlschuss.
     private void LateUpdate()
     {
-        if (gameRunning && Input.GetMouseButtonDown(0) && !hitThisFrame)
+        // Klicks auf Buttons/Slider (z. B. Musik-Regler) zaehlen nicht als Fehlschuss
+        if (gameRunning && Input.GetMouseButtonDown(0) && !hitThisFrame && !IsPointerOverUIControl())
         {
             ResetCombo();
         }
 
         hitThisFrame = false;
+    }
+
+    // Schwierigkeit steigt mit der Spieldauer:
+    // progress = 0 am Rundenbeginn, 1 am Rundenende
+    private void UpdateDifficulty()
+    {
+        float progress = 1f - timeLeft / roundTime;
+        progress = Mathf.Clamp01(progress);
+
+        // Spawnintervall wird kleiner (mehr Ziele), Geschwindigkeit wird groesser
+        currentSpawnInterval = Mathf.Lerp(startSpawnInterval, minSpawnInterval, progress);
+        currentSpeedMultiplier = Mathf.Lerp(1f, maxSpeedMultiplier, progress);
+
+        // Ober- und Untergrenze, damit das Spiel spielbar bleibt
+        currentSpawnInterval = Mathf.Clamp(currentSpawnInterval, minSpawnInterval, startSpawnInterval);
+        currentSpeedMultiplier = Mathf.Clamp(currentSpeedMultiplier, 1f, maxSpeedMultiplier);
+    }
+
+    // prueft, ob die Maus gerade ueber einem Button oder Slider liegt
+    private bool IsPointerOverUIControl()
+    {
+        if (EventSystem.current == null)
+        {
+            return false;
+        }
+
+        PointerEventData pointer = new PointerEventData(EventSystem.current);
+        pointer.position = Input.mousePosition;
+
+        List<RaycastResult> results = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(pointer, results);
+
+        foreach (RaycastResult result in results)
+        {
+            if (result.gameObject.GetComponentInParent<Selectable>() != null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Combo auf 0 setzen (Fehlschuss oder Eisblock getroffen)
@@ -177,7 +269,8 @@ public class GameManager : MonoBehaviour
         restartButton.SetActive(false);
 
         gameRunning = true;
-        InvokeRepeating("Spawn", 1f, 1f);
+        UpdateDifficulty();
+        spawnTimer = 1f;    // erstes Ziel nach 1 Sekunde
     }
 
     // wird vom Neustart-Button aufgerufen
@@ -190,7 +283,6 @@ public class GameManager : MonoBehaviour
     private void EndRound()
     {
         gameRunning = false;
-        CancelInvoke("Spawn");
         HideComboPopup();
         RemoveAllTargets();
 
@@ -245,6 +337,9 @@ public class GameManager : MonoBehaviour
 
         GameObject newTarget = Instantiate(prefab, parentOfTargets.transform);
         newTarget.transform.localPosition = random2DPosition;
+
+        // je laenger die Runde dauert, desto schneller fliegen die neuen Ziele
+        newTarget.GetComponent<Target>().speed *= currentSpeedMultiplier;
     }
 
     // wird von Target aufgerufen, points kann auch negativ sein

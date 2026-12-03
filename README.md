@@ -58,3 +58,4 @@ Asset-Quellen und Lizenzen:
 1. Treffer Schneemann (Schritt im Schnee)- Pixabay
 2. Treffer Pinguin (Bonus)- Pixabay (gekürzt) 
 3. Treffer Eisblock (Glas zerbricht)- Pixabay
+4. Hintergrundmusik- Pixabay 
